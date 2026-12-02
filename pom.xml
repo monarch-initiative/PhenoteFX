@@ -389,21 +389,13 @@
                     </configuration>
                 </plugin>
 
-                <plugin>
-    <groupId>org.apache.maven.plugins</groupId>
-    <artifactId>maven-compiler-plugin</artifactId>
-    <version>3.13.0</version>
-    <configuration>
-        <source>17</source> <target>17</target>
-    </configuration>
-</plugin>
             <plugin>
                 <groupId>org.graalvm.buildtools</groupId>
                 <artifactId>native-maven-plugin</artifactId>
                 <configuration>
                     <!-- remove optimizations for normal builds -->
                     <buildArgs>-0b</buildArgs>
-                  <!-- where does thos go?
+                  <!-- where does this go?
                     <metaddataRepository>
                         <enabled>true</enabled>
                     </metaddataRepository>
