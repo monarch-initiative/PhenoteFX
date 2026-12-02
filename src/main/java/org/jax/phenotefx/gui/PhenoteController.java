@@ -45,7 +45,6 @@ import org.springframework.stereotype.Component;
 
 import java.io.BufferedWriter;
 import java.io.File;
-import java.io.FileWriter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -615,6 +614,7 @@ public class PhenoteController {
         try {
             SmallfileParser parser = new SmallfileParser(f, ontology);
             phenolist.addAll(parser.parse());
+            markDuplicates();
             //adding terms to phenolist will cause it to change to dirty, but in this case it is unnecessary
             // so reset it to false
             phenolist.forEach(this::phenoRowDirtyListener);
@@ -955,6 +955,13 @@ public class PhenoteController {
         if (bcurator != null && !bcurator.equals("null")) {
             String biocuration = String.format("%s[%s]", bcurator, getDate());
             row.setBiocuration(biocuration);
+        }
+        Optional<PhenoRow> dup = findDuplicate(row);
+        if (dup.isPresent()) {
+            PopUps.showErrorMessage(String.format(
+                    "%s (%s) is already annotated with %s.\nEdit or delete the existing row instead of adding it again.",
+                    row.getPhenotypeLabel(), row.getPhenotypeID(), row.getPublication()));
+            return; // keep the form filled in so the user can change the PMID
         }
         phenolist.add(row);
         clearFields();
@@ -1471,7 +1478,18 @@ public class PhenoteController {
         LOGGER.info("Removed {} rows citing {}", toRemove.size(), pmid);
     }
 
-
+    private Optional<PhenoRow> findDuplicate(PhenoRow candidate) {
+        String hpoId = candidate.getPhenotypeID();
+        String pub = candidate.getPublication();
+        if (hpoId == null || pub == null) {
+            return Optional.empty();
+        }
+        return phenolist.stream()
+                .filter(r -> hpoId.equals(r.getPhenotypeID())
+                        && r.getPublication() != null
+                        && pub.trim().equalsIgnoreCase(r.getPublication().trim()))
+                .findFirst();
+    }
 
 
 }

@@ -20,9 +20,11 @@ package org.jax.phenotefx.validation;
  * #L%
  */
 
+import org.jax.phenotefx.model.HpoIdAndPmidPair;
 import org.jax.phenotefx.model.PhenoRow;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -42,6 +44,7 @@ public class SmallFileValidator {
         checkBiocuratorEntries();
         checkFrequencyFormat();
         checkPmidFormat();
+        checkForDuplicateHpoPmidPairs();
     }
 
     private void checkPmidFormat() {
@@ -66,6 +69,16 @@ public class SmallFileValidator {
                 Integer i = Integer.parseInt(fields[1]);
             } catch (NumberFormatException e) {
                 errors.add("Citation must have the form prefix:integer but was " + citation);
+            }
+        }
+    }
+
+    private void checkForDuplicateHpoPmidPairs() {
+        Set<HpoIdAndPmidPair> seen = new HashSet<>();
+        for (var row : rows) {
+            if (!seen.add(row.getDiseaseIdAndPmidPair())) {
+                errors.add(String.format("Duplicate annotation: %s (%s) with %s",
+                        row.getPhenotypeLabel(), row.getPhenotypeID(), row.getPublication()));
             }
         }
     }
