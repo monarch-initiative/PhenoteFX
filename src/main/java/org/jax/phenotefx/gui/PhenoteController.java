@@ -198,6 +198,8 @@ public class PhenoteController {
     private Map<SimpleTerm, Integer> termCountMap = null;
     private int cohortCount = 0;
 
+    private static final Pattern PMID_INPUT = Pattern.compile("^(?:PMID)?\\s*:?\\s*(\\d+)$", Pattern.CASE_INSENSITIVE);
+
     /**
      * This will hold list of annotations
      */
@@ -452,7 +454,7 @@ public class PhenoteController {
             setupAutocomplete();
         }
         end = System.currentTimeMillis();
-        LOGGER.info(String.format("Done input HPO: time for parsing OMIM, ontology, synonysm, modifiers: %ds",  (end - start)/1000));
+        LOGGER.info(String.format("Done input HPO: time for parsing OMIM, ontology, synonyms, modifiers: %ds",  (end - start)/1000));
     }
 
     /**
@@ -1428,6 +1430,46 @@ public class PhenoteController {
         cohortSizeTextField.setText("");
     }
 
+    @FXML
+    private void deleteByPmid(ActionEvent e) {
+        e.consume();
+        if (phenolist.isEmpty()) {
+            PopUps.showInfoMessage("There are no annotations to delete.", "Nothing to delete");
+            return;
+        }
+        String input = PopUps.getStringFromUser("Delete by PMID", "", "Remove all rows with this PMID:");
+        if (input == null) {
+            return; // cancelled
+        }
+        Matcher m = PMID_INPUT.matcher(input.trim());
+        if (!m.matches()) {
+            PopUps.showInfoMessage(String.format("\"%s\" is not a valid PMID. Enter e.g. PMID:12345678 or 12345678.", input),
+                    "Malformed PMID");
+            return;
+        }
+        String pmid = "PMID:" + m.group(1);
+
+        List<PhenoRow> toRemove = phenolist.stream()
+                .filter(r -> r.getPublication() != null && pmid.equalsIgnoreCase(r.getPublication().trim()))
+                .toList();
+        if (toRemove.isEmpty()) {
+            PopUps.showInfoMessage(String.format("No rows cite %s.", pmid), "No matches");
+            return;
+        }
+        String header = toRemove.size() == phenolist.size()
+                ? "This is every row in the file; nothing would be left."
+                : "Nothing is written to disk until you save.";
+        boolean ok = PopUps.getBooleanFromUser(
+                String.format("Remove %d of %d rows citing %s?", toRemove.size(), phenolist.size(), pmid),
+                header, "Confirm deletion");
+        if (!ok) {
+            return;
+        }
+        phenolist.removeAll(toRemove);
+        markDuplicates();
+        dirty = true;
+        LOGGER.info("Removed {} rows citing {}", toRemove.size(), pmid);
+    }
 
 
 

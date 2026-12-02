@@ -7,7 +7,7 @@
     </parent>
     <groupId>org.jax</groupId>
     <artifactId>phenotefx</artifactId>
-    <version>0.9.26</version>
+    <version>0.9.27</version>
     <packaging>jar</packaging>
 
 
@@ -20,10 +20,6 @@
         <url>https://github.com/pnrobinson</url>
     </organization>
     <inceptionYear>2017</inceptionYear>
-
-    <prerequisites>
-        <maven>3.0.5</maven>
-    </prerequisites>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -402,6 +398,29 @@
                     -->
                 </configuration>
 
+            </plugin>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>enforce-toolchain</id>
+                        <goals><goal>enforce</goal></goals>
+                        <configuration>
+                            <rules>
+                                <requireMavenVersion>
+                                    <version>[3.6.3,)</version>
+                                </requireMavenVersion>
+                                <requireJavaVersion>
+                                    <version>[25,26)</version>
+                                    <message>PhenoteFX needs JDK 25 (javafx.web needs the jdk.jsobject module,
+                                    which newer JDKs may not ship). Set JAVA_HOME to a JDK 25.</message>
+                                </requireJavaVersion>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
 
             <plugin>

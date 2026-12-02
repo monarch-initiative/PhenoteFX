@@ -239,11 +239,12 @@
                                 <Insets left="20.0" />
                             </GridPane.margin>
                         </Button>
-                        <HBox GridPane.columnIndex="2" GridPane.rowIndex="6">
+                        <Button minWidth="200.0" mnemonicParsing="false" onAction="#deleteByPmid" prefHeight="30.0"
+                                text="Delete All Rows for PMID..." GridPane.columnIndex="2" GridPane.rowIndex="6">
                             <GridPane.margin>
-                                <Insets bottom="10.0" left="20.0" top="10.0" />
+                                <Insets left="20.0" />
                             </GridPane.margin>
-                        </HBox>
+                        </Button>
                         <Label styleClass="mylabel" text="Modifier" GridPane.rowIndex="5" />
                         <TextField fx:id="modifiertextField" GridPane.columnIndex="1" GridPane.rowIndex="5" />
                         <Button minWidth="200.0" mnemonicParsing="false" onAction="#openHpoBrowser" text="Open in HPO Browser" GridPane.columnIndex="2" GridPane.rowIndex="0">
@@ -256,7 +257,6 @@
                                     <Insets left="20.0" />
                                 </GridPane.margin>
                             </Button>
-                        <HBox GridPane.columnIndex="2" GridPane.rowIndex="6" />
                          <Label fx:id="lastSourceLabel" GridPane.columnIndex="2" GridPane.rowIndex="3">
                      <GridPane.margin>
                         <Insets left="20.0" />
