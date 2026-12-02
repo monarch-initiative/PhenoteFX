@@ -8,6 +8,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Properties;
 
 public class Settings {
@@ -71,7 +78,7 @@ public class Settings {
         }
 
         Properties props = new Properties();
-        try (BufferedReader br = new BufferedReader(new FileReader(file))) {
+        try (BufferedReader br = Files.newBufferedReader(Path.of(path), StandardCharsets.UTF_8)) {
             props.load(br);
             if (props.containsKey(BIOCURATOR_ID_KEY)) setBioCuratorId(props.getProperty(BIOCURATOR_ID_KEY));
             if (props.containsKey(HPO_JSON_KEY)) setHpoFile(props.getProperty(HPO_JSON_KEY));
@@ -107,19 +114,34 @@ public class Settings {
 
     public boolean saveToFile() {
         Properties props = new Properties();
-        // Fallback checks to prevent writing 'null' literal strings to your config
-        props.setProperty(BIOCURATOR_ID_KEY, getBioCuratorId() != null ? getBioCuratorId() : "");
-        props.setProperty(HPO_JSON_KEY, getHpoFile() != null ? getHpoFile() : "");
-        props.setProperty(DATA_DIR_KEY, getAnnotationFileDirectory() != null ? getAnnotationFileDirectory() : "");
-        try (BufferedWriter bw = new BufferedWriter(new FileWriter(this.settingsFilePath))) {
-            props.store(bw, "PhenoteFX User Settings");
-            LOGGER.info("Successfully saved settings to {}", this.settingsFilePath);
+        props.setProperty(BIOCURATOR_ID_KEY, Objects.requireNonNullElse(getBioCuratorId(), ""));
+        props.setProperty(HPO_JSON_KEY, Objects.requireNonNullElse(getHpoFile(), ""));
+        props.setProperty(DATA_DIR_KEY, Objects.requireNonNullElse(getAnnotationFileDirectory(), ""));
+        Path target = Path.of(settingsFilePath);
+        Path tmp = null;
+        try {
+            tmp = Files.createTempFile(target.toAbsolutePath().getParent(), ".settings-", ".tmp");
+            try (BufferedWriter bw = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
+                props.store(bw, "PhenoteFX User Settings");
+            }
+            try {
+                Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            }
             return true;
         } catch (IOException e) {
-            LOGGER.error("Failed to save settings to file: {}", e.getMessage());
-            e.printStackTrace();
+            LOGGER.error("Failed to save settings to {}: {}", target, e.getMessage(), e);
+            if (tmp != null) { try { Files.deleteIfExists(tmp); } catch (IOException ignored) { } }
             return false;
         }
+    }
+
+    public Optional<File> getAnnotationDirectoryIfValid() {
+        String d = getAnnotationFileDirectory();
+        if (d == null) return Optional.empty();
+        File f = new File(d);
+        return f.isDirectory() ? Optional.of(f) : Optional.empty();
     }
 
     @Override

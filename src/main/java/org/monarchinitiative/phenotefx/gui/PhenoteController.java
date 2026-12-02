@@ -47,6 +47,11 @@ import java.io.BufferedWriter;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.regex.Matcher;
@@ -1038,30 +1043,44 @@ public class PhenoteController {
     }
 
 
-    private void savePhenoteFileAt(File file) {
-        if (!checkFileValidity()) return;
+    // imports: java.nio.file.*, java.nio.charset.StandardCharsets
+    private boolean savePhenoteFileAt(File file) {
         if (file == null) {
-            Alert alert = new Alert(Alert.AlertType.ERROR);
-            alert.setTitle("HPO Phenote");
-            alert.setHeaderText("Error");
-            String s = "Could not retrieve name of file to save";
-            alert.setContentText(s);
-            alert.showAndWait();
-            return;
+            PopUps.showErrorMessage("Could not retrieve name of file to save");
+            return false;
         }
+        if (!checkFileValidity()) {
+            return false;
+        }
+        Path target = file.toPath().toAbsolutePath();
+        Path tmp = null;
         try {
-            BufferedWriter br = new BufferedWriter(new FileWriter(file));
-            br.write(header + "\n");
-            List<PhenoRow> phenorows = table.getItems();
-            for (PhenoRow pr : phenorows) {
-                br.write(pr.toString() + "\n");
+            // same directory => same filesystem => the move can be atomic
+            tmp = Files.createTempFile(target.getParent(), ".phenote-", ".tmp");
+            try (BufferedWriter bw = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
+                bw.write(header);
+                bw.write('\n');
+                for (PhenoRow pr : table.getItems()) {
+                    bw.write(pr.toString());
+                    bw.write('\n');
+                }
+            } // closed (and flushed) before we move
+            try {
+                Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
             }
-            br.close();
             dirty = false;
+            return true;
         } catch (IOException e) {
-            LOGGER.error(e.getMessage());
+            LOGGER.error("Could not save {}: {}", target, e.getMessage(), e);
+            PopUps.showErrorMessage(String.format("Could not save %s:\n%s\nYour original file was not modified.",
+                    target, e.getMessage()));
+            if (tmp != null) {
+                try { Files.deleteIfExists(tmp); } catch (IOException ignored) { }
+            }
+            return false;
         }
-
     }
 
     /**
@@ -1069,7 +1088,7 @@ public class PhenoteController {
      */
     @FXML
     private void savePhenoteFile(ActionEvent e) {
-        if (!checkFileValidity()) return;
+        e.consume();
         if (this.currentPhenoteFileFullPath == null) {
             saveAsPhenoteFile();
             return;
@@ -1077,28 +1096,35 @@ public class PhenoteController {
         boolean doWrite = PopUps.getBooleanFromUser("Overwrite original file?",
                 String.format("Save to %s", this.currentPhenoteFileFullPath), "Save file?");
         if (doWrite) {
-            File f = new File(this.currentPhenoteFileFullPath);
-            savePhenoteFileAt(f);
-            dirty = false;
+            savePhenoteFileAt(new File(this.currentPhenoteFileFullPath));
         }
-        e.consume();
     }
 
     @FXML
     private void saveAndClosePhenoteFile(ActionEvent e) {
-        if (!checkFileValidity()) return;
         if (this.currentPhenoteFileFullPath == null) {
             saveAsPhenoteFile();
+            if (dirty) return;          // save-as was cancelled or failed
+            closePhenoteFile(e);
             return;
         }
         boolean doWrite = PopUps.getBooleanFromUser("Overwrite original file?",
                 String.format("Save to %s", this.currentPhenoteFileFullPath), "Save file?");
-        if (doWrite) {
-            File f = new File(this.currentPhenoteFileFullPath);
-            savePhenoteFileAt(f);
-            dirty = false;
+        if (doWrite && savePhenoteFileAt(new File(this.currentPhenoteFileFullPath))) {
+            closePhenoteFile(e);
         }
-        this.closePhenoteFile(e);
+        // declined or failed: stay open, so no work is lost
+    }
+
+    private static File normalizeTabExtension(File f) {
+        String name = f.getName();
+        while (name.endsWith(".tab.tab")) {
+            name = name.substring(0, name.length() - 4);
+        }
+        if (!name.endsWith(".tab")) {
+            name = name + ".tab";
+        }
+        return new File(f.getParentFile(), name);
     }
 
     /**
@@ -1122,23 +1148,29 @@ public class PhenoteController {
             id = id .replace(":", "-");
             initialFileName =  id + ".tab" ;
         }
-        LOGGER.info("Saving file to {}", defaultdir);
-        LOGGER.info("currentPhenoteFileBaseName {}", currentPhenoteFileBaseName);
-        LOGGER.info("initialFileName {}", initialFileName);
+        LOGGER.info("Saving file to directory '{}'.", defaultdir);
+        LOGGER.info("currentPhenoteFileBaseName '{}'", currentPhenoteFileBaseName);
+        LOGGER.info("initialFileName '{}'", initialFileName);
         //Set extension filter
         FileChooser.ExtensionFilter extFilter = new FileChooser.ExtensionFilter("TAB/TSV files (*.tab)", "*.tab");
         fileChooser.getExtensionFilters().add(extFilter);
         if (this.currentPhenoteFileBaseName != null) {
             fileChooser.setInitialFileName(this.currentPhenoteFileBaseName);
         } else if (initialFileName != null) {
+            initialFileName = initialFileName.replace(".tab.tab", ".tab");
             fileChooser.setInitialFileName(initialFileName);
         }
         fileChooser.setInitialDirectory(new File(defaultdir));
         //Show save file dialog
-        File file = fileChooser.showSaveDialog(stage);
-        savePhenoteFileAt(file);
-        this.currentPhenoteFileFullPath = file.getAbsolutePath();
-        dirty = false;
+        File chosen = fileChooser.showSaveDialog(stage);
+        if (chosen == null) {
+            return; // user cancelled
+        }
+        File file = normalizeTabExtension(chosen);
+        if (savePhenoteFileAt(file)) {
+            this.currentPhenoteFileFullPath = file.getAbsolutePath();
+            this.currentPhenoteFileBaseName = file.getName();
+        }
     }
 
 
